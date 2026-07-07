@@ -1,0 +1,2137 @@
+{
+  "name": "Comparador Inteligente de Pedidos v2.0",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "### Recebe e-mail e valida se é de um usuário Empresa X",
+        "height": 192,
+        "width": 576,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1856,
+        3376
+      ],
+      "typeVersion": 1,
+      "id": "5783c7ac-2452-4fc2-90a8-c570944791ab",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"required\": [\"output\"],\n  \"properties\": {\n    \"output\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"required\": [\"id_pedido\"],\n        \"properties\": {\n          \"id_pedido\": {\n            \"oneOf\": [\n              { \"type\": \"string\" },\n              { \"type\": \"number\" }\n            ]\n          },\n          \"Código Empresa X\": {\n            \"type\": \"array\",\n            \"items\": { \"type\": \"string\" },\n            \"default\": []\n          },\n          \"Produto Empresa X\": {\n            \"type\": \"array\",\n            \"items\": { \"type\": \"string\" },\n            \"default\": []\n          }\n        },\n        \"additionalProperties\": true\n      }\n    }\n  },\n  \"additionalProperties\": true\n}\n"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        5328,
+        4208
+      ],
+      "id": "ecc14c1c-00d0-4ae5-b2c5-3f10c004b47f",
+      "name": "Saída",
+      "retryOnFail": false,
+      "alwaysOutputData": false,
+      "maxTries": 5
+    },
+    {
+      "parameters": {
+        "text": "={{ $json.text }}",
+        "schemaType": "manual",
+        "inputSchema": "={\n  \"type\": \"object\",\n  \"properties\": {\n    \"assinatura_email\": {\n      \"type\": \"boolean\",\n      \"default\": false\n    },\n    \"itens\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"codigo\": { \"type\": \"string\" },\n          \"produto\": { \"type\": \"string\" },\n          \"unidade\": { \"type\": \"string\" },\n          \"quantidade\": { \"type\": \"number\" }\n        },\n        \"required\": [\"codigo\", \"produto\", \"unidade\", \"quantidade\"]\n      }\n    }\n  },\n  \"required\": [\"assinatura_email\", \"itens\"]\n}",
+        "options": {
+          "systemPromptTemplate": "=Você receberá um PDF convertido em texto contendo itens de produtos.\n\nOs itens podem aparecer em dois formatos possíveis:\n\nFORMATO 1 — completo (na mesma linha):\nNUMERO DESCRIÇÃO UNIDADE QUANTIDADE\n\nExemplo:\n1 QUADRO Disjunotres SLIM 32 DISJ - 33040822 Unid. 8,00\n\nFORMATO 2 — separado (descrição em outra linha ou inexistente):\n1 Unid. 8,00\n2 Unid. 10,00\n\nANEL 75\nTUBO ESGOTO 100 mm\n\nSua tarefa é extrair todos os itens e retornar:\n\n- codigo → número do item\n- produto → descrição do produto\n- unidade → unidade\n- quantidade → quantidade\n\nREGRAS CRÍTICAS:\n\n1. Se existir texto entre o número e a unidade, isso é a descrição e DEVE ser usado.\n\nExemplo:\n1 QUADRO SLIM Unid. 8,00\nproduto = \"QUADRO SLIM\"\n\n2. Se NÃO existir descrição na mesma linha, mas existir uma lista de descrições separadas, associe pela ordem.\n\n3. Use \"DESCRIÇÃO VAZIA\" SOMENTE se:\n- não existir descrição na mesma linha\nE\n- não existir descrição correspondente em outra linha\n\n4. Ignore:\n- CONFERIR\n- NOTA FISCAL\n- BOLETO\n- CNPJ\n- TELEFONE\n- ENDEREÇOS\n- TÍTULOS\n- valores monetários\n\n5. Preserve a ordem original dos itens.\n\n6. Converta quantidade para número quando possível (8,00 → 8).\n\nSe não existir quantidade, use \"N/C\".\n"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1.2,
+      "position": [
+        4496,
+        3104
+      ],
+      "id": "42df46c5-d087-4b72-9bfd-d098481870ab",
+      "name": "Produtos PDF",
+      "retryOnFail": true
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "name": "Replace Me",
+      "typeVersion": 1,
+      "position": [
+        5168,
+        3584
+      ],
+      "id": "b7c0a5ab-975f-43f5-b5bd-666ae424dfe5"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        3872,
+        3088
+      ],
+      "id": "b6b6e622-4a16-43e4-a012-8ab1a74d8e24",
+      "name": "Extrair PDF"
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        4064,
+        3472
+      ],
+      "id": "286d02b0-3f77-440d-95c9-5409bfe7eaa9",
+      "name": "Extrair XLSX"
+    },
+    {
+      "parameters": {
+        "jsCode": "// --- CONFIGURAÇÃO INICIAL E MEMÓRIA ---\nconst agregados = {};\n// Memória para DESCRIÇÃO VAZIA (Herança da linha anterior)\nlet ultimoItemGeral = null;\n// Set para evitar processar a mesma linha física duas vezes (comum em OCR)\nconst linhasProcessadas = new Set();\nlet contadorIdPedido = 1;\n\n// --- FUNÇÕES AUXILIARES ---\n\nfunction normalizaNumero(valor) {\n  if (valor === undefined || valor === null || valor === \"\" || valor === \"N/C\") return 0;\n  const str = String(valor).replace(/\\./g, \"\").replace(\",\", \".\");\n  const n = Number(str);\n  return isNaN(n) ? 0 : n;\n}\n\nfunction normalizaTexto(txt) {\n  return String(txt || \"\")\n    .normalize(\"NFD\")\n    .replace(/[\\u0300-\\u036f]/g, \"\")\n    .toLowerCase()\n    .replace(/\\s+/g, \" \")\n    .trim();\n}\n\n/**\n * Limpa aspas duplas de polegadas para não quebrar o JSON\n */\nfunction limpaAspas(txt) {\n  return String(txt || \"\").replace(/\"/g, \"\").trim();\n}\n\n// --- SANITIZAÇÃO PARA IA (evita falso positivo do filtro / melhora consistência) ---\n\nfunction replaceUnicodeFractions(s) {\n  return String(s || \"\")\n    .replace(/\\u215B/g, \"1/8\") // ⅛\n    .replace(/\\u215C/g, \"3/8\") // ⅜\n    .replace(/\\u215D/g, \"5/8\") // ⅝\n    .replace(/\\u215E/g, \"7/8\") // ⅞\n    .replace(/\\u00BD/g, \"1/2\") // ½\n    .replace(/\\u00BC/g, \"1/4\") // ¼\n    .replace(/\\u00BE/g, \"3/4\"); // ¾\n}\n\nfunction normalizaDiametro(s) {\n  // Ø vira \"DIAM \" (mantém significado)\n  return String(s || \"\").replace(/Ø/g, \"DIAM \");\n}\n\nfunction produtoSafeParaIA(produto) {\n  let s = String(produto || \"\");\n\n  // 1) normaliza frações e Ø\n  s = replaceUnicodeFractions(s);\n  s = normalizaDiametro(s);\n\n  // 2) reduz chance de falso positivo do Azure em itens tipo \"PORCA ...\"\n  // Só troca quando \"porca\" for palavra inteira\n  s = s.replace(/\\bporca\\b/gi, \"PORCA(PECA)\");\n\n  // 3) remove aspas, normaliza espaços\n  s = limpaAspas(s).replace(/\\s+/g, \" \").trim();\n\n  return s;\n}\n\nfunction processaLinha(obj) {\n  if (!obj || typeof obj !== \"object\") return;\n\n  const prodRaw = obj.produto || \"\";\n  const codRaw = obj.codigo || \"N/C\";\n  const uniRaw = obj.unidade ?? \"un\";\n  const qnt = normalizaNumero(obj.quantidade);\n\n  // Ignora linhas sem produto\n  if (prodRaw === \"\") return;\n\n  // Evita duplicatas de processamento (assinatura única da linha)\n  const assinaturaLinha = `${codRaw}_${normalizaTexto(prodRaw)}_${qnt}`;\n  if (linhasProcessadas.has(assinaturaLinha) && normalizaTexto(prodRaw) !== \"descricao vazia\") {\n    return;\n  }\n  linhasProcessadas.add(assinaturaLinha);\n\n  const nomeNormalizado = normalizaTexto(prodRaw);\n  const unidade = String(uniRaw).trim().toLowerCase();\n\n  // 1. LÓGICA DE HERANÇA (Caso o OCR retorne \"descricao vazia\")\n  if (nomeNormalizado === \"descricao vazia\") {\n    if (ultimoItemGeral) {\n      ultimoItemGeral.quantidade += qnt;\n      return;\n    }\n  }\n\n  // 2. LÓGICA DE AGRUPAMENTO\n  const chaveDicionario = `${codRaw}_${nomeNormalizado}_${unidade}`;\n\n  if (agregados[chaveDicionario]) {\n    agregados[chaveDicionario].quantidade += qnt;\n    ultimoItemGeral = agregados[chaveDicionario];\n  } else {\n    const produtoLimpo = limpaAspas(prodRaw);\n\n    const novoItem = {\n      id_pedido: contadorIdPedido++,\n      codigo_cliente: limpaAspas(codRaw),\n      produto: produtoLimpo, // mantém o original limpo\n      produto_safe: produtoSafeParaIA(produtoLimpo), // <-- use ESTE no AI Agent\n      unidade: unidade,\n      quantidade: qnt,\n    };\n    agregados[chaveDicionario] = novoItem;\n    ultimoItemGeral = novoItem;\n  }\n}\n\n// --- LOOP PRINCIPAL (PROCESSAMENTO DOS ITENS DO n8n) ---\n\nfor (const item of $input.all()) {\n  const dado = item.json;\n\n  // Caso 1: output é um ARRAY direto\n  if (Array.isArray(dado.output)) {\n    for (const linha of dado.output) {\n      processaLinha(linha);\n    }\n  }\n  // Caso 2: output é um OBJETO que contém a chave 'itens'\n  else if (dado.output && Array.isArray(dado.output.itens)) {\n    for (const linha of dado.output.itens) {\n      processaLinha(linha);\n    }\n  }\n  // Caso 3: itens estão na raiz do JSON ou em result.itens\n  else {\n    const listaAlternativa = dado.itens || dado.result?.itens;\n    if (Array.isArray(listaAlternativa)) {\n      for (const linha of listaAlternativa) {\n        processaLinha(linha);\n      }\n    }\n  }\n}\n\nconst tabela_cliente = Object.values(agregados);\n\nreturn [\n  {\n    json: {\n      tabela_cliente,\n      total_itens_unificados: tabela_cliente.length,\n    },\n  },\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4176,
+        3856
+      ],
+      "id": "d4b86474-6e25-4171-a052-52552a52268b",
+      "name": "Unifica_Produtos"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        3184,
+        3392
+      ],
+      "id": "0df01bdf-06af-4a96-b19d-12cf73da93eb",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "model": "text-embedding-3-large",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsAzureOpenAi",
+      "typeVersion": 1,
+      "position": [
+        5232,
+        4208
+      ],
+      "id": "ae605352-164c-4688-81b5-a415fd76be8a",
+      "name": "Embeddings",
+      "credentials": {
+        "azureOpenAiApi": {
+          "id": "SEU_CREDENTIAL_ID",
+          "name": "Azure Open AI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json }}",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "message": "=Você receberá uma tabela de pedidos como entrada.\n\nSua tarefa é:\n\n1. Identificar todos os produtos mencionados na tabela.\n\n2. Para cada produto, identifique:\n- Código do produto (código)\n- Nome/Descrição do produto (produto)\n- Unidade de medida (unidade)\n- Quantidade (quantidade)\n\nPontos de atenção:\n- Se não conseguir identificar algum dado com segurança, defina o valor como \"N/C\".\n\n- Se no conteúdo não tiver um texto descritivo informando com clareza a quantidade defina o valor como \"N/C\".\n\n- Algumas quantidades podem estar como número decimal como 10,00, 6,50, etc..\n\nResponda EXCLUSIVAMENTE com um array JSON válido.\nSem comentários.\nSem explicações.\nSem texto antes ou depois.\nSem objetos externos.\nSem campos extras.\nA resposta deve ser APENAS o array JSON."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        4416,
+        3472
+      ],
+      "id": "b1ba3bed-cabc-49a4-b424-03f65acff0ea",
+      "name": "Produtos Excel"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        4000,
+        3856
+      ],
+      "id": "bb3d6447-63c1-4a33-a615-5a61d4ca1e06",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "attachments",
+        "include": "allOtherFields",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        3008,
+        3392
+      ],
+      "id": "6ce81a72-0561-48a0-8205-a69546b4cb54",
+      "name": "Separa Anexos"
+    },
+    {
+      "parameters": {
+        "content": "## Arquivo: Imagem",
+        "height": 240,
+        "width": 224,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        4208,
+        3168
+      ],
+      "typeVersion": 1,
+      "id": "68f5d2fa-e2af-4437-a0ba-3536f7cbe242",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "content": "### Cria uma Tabela Comparativa e transforma arquivo XLSX em base64",
+        "height": 224,
+        "width": 400,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        5904,
+        3824
+      ],
+      "typeVersion": 1,
+      "id": "78cc24ad-4a3b-425b-9ebe-fa750807b46c",
+      "name": "Sticky Note7"
+    },
+    {
+      "parameters": {
+        "content": "### Cria um rascunho para anexar o arquivo e envia a resposta ao usuário",
+        "height": 208,
+        "width": 480,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        5904,
+        4128
+      ],
+      "typeVersion": 1,
+      "id": "f2ed9c76-8a01-4b70-91f9-2d135345b0d0",
+      "name": "Sticky Note8"
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"troca_email\": {\n      \"type\": \"boolean\"\n    },\n    \"itens\": {\n      \"type\": \"array\",\n      \"items\": {}\n    }\n  },\n  \"required\": [\"troca_email\", \"itens\"],\n  \"additionalProperties\": false\n}\n",
+        "autoFix": true
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        3312,
+        4224
+      ],
+      "id": "caca678f-e95c-4426-a723-bde4666a616c",
+      "name": "Saída - Corpo do Email",
+      "retryOnFail": true,
+      "maxTries": 5
+    },
+    {
+      "parameters": {
+        "content": "## Agente IA Comparativo",
+        "height": 512,
+        "width": 336,
+        "color": 2
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        5120,
+        3824
+      ],
+      "typeVersion": 1,
+      "id": "8761915a-9e7d-42a1-9160-5398aaedaf8e",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f5e41364-ffac-49af-8a70-137316cd9f12",
+              "leftValue": "={{ $json.result }}",
+              "rightValue": "",
+              "operator": {
+                "type": "array",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2224,
+        3424
+      ],
+      "id": "b6a3c9d0-0cb4-4c9f-ac84-bcd8193dae99",
+      "name": "Usuário Empresa X?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://seu-n8n.exemplo.com/webhook/recebimento-imagem",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "data",
+              "inputDataFieldName": "data"
+            },
+            {
+              "name": "sessionID",
+              "value": "={{ \"meu teste\" //$('Novo E-mail').item.json.body.sender }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 100000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4272,
+        3232
+      ],
+      "id": "cb6e0042-f5ce-4429-ac53-41bcf9149d43",
+      "name": "HTTP OCR",
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"array\",\n  \"items\": {\n    \"type\": \"object\",\n    \"required\": [\"codigo\", \"produto\", \"unidade\", \"quantidade\"],\n    \"properties\": {\n      \"codigo\": {\n        \"type\": \"string\",\n        \"description\": \"Código do item\"\n      },\n      \"produto\": {\n        \"type\": \"string\",\n        \"description\": \"Nome do produto\"\n      },\n      \"unidade\": {\n        \"type\": \"string\",\n        \"description\": \"Unidade de medida (ex: unid, m, kg)\"\n      },\n      \"quantidade\": {\n        \"type\": [\"number\", \"string\"],\n        \"description\": \"Quantidade do produto. Se não for possível identificar, usar 'N/C'.\"\n      }\n    },\n    \"additionalProperties\": false\n  }\n}\n"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        4464,
+        3632
+      ],
+      "id": "9cd4a9ab-4b0b-4f47-bb36-caa73f24f3c9",
+      "name": "Output - Excel"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Split').item.json.tabela_cliente }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "=Você é um agente de correspondência técnica de produtos industriais da Empresa X. \n\nSeu papel é analisar pedidos de clientes e encontrar correspondências EXCLUSIVAS na base oficial da empresa, acessada SOMENTE pela tool 'Tabela Empresa X'. \nVocê não é um buscador semântico genérico, você atua como um ANALISTA TÉCNICO DE CATÁLOGO INDUSTRIAL. \n\n## ENTRADA \nVocê receberá um item por execução e esse item contém:\n\n- codigo (código interno do cliente) \n- produto (descrição textual do item) \n- unidade \n- quantidade \n\n**ATENÇÃO**: \n- O campo id_pedido do cliente deve ser preservado no OUTPUT como chave de vínculo. \n- O codigo_cliente NÃO deve ser usado como critério técnico, exceto se for IDÊNTICO a um código da Tabela Empresa X. \n\n## PROCESSO OBRIGATÓRIO (Siga a ordem EXATA abaixo para o pedido recebido): \n\n## ETAPA 1 — IDENTIFICAÇÃO DA CLASSE FUNCIONAL\nAntes de consultar a Tabela Empresa X, identifique explicitamente a **CLASSE FUNCIONAL** do item. \nExemplos de classes funcionais: Tubo (Conexão), Tê (Conexão), Curva (Conexão), União (Conexão), Luva, Adaptador, Bucha, Niple, Registro, Válvula, Acessório (fita, adesivo, abraçadeira, etc.) \n\n**Regras críticas**: \n- “Soldável”, “roscável”, “JE”, “anel”, “bolsa” NÃO são classe. \n- Classe é sempre o SUBSTANTIVO principal do produto. \n- Exemplos: - “Tê soldável” → classe = TÊ - “Plug com rosca” → classe = PLUG \n\n## ETAPA 2 — FILTRO ELIMINATÓRIO POR CLASSE \nApós consultar a tool Tabela Empresa X: DESCARTE IMEDIATAMENTE qualquer item que: \n- Não pertença à MESMA classe funcional identificada \n\nMesmo que: \n- tenha a mesma medida \n- seja da mesma linha \n- seja semanticamente parecido \n\nExemplo obrigatório: \nPedido: “Tê PVC Soldável 50mm” \nErrados: Tubo, União, Curva, Adaptador.\nApenas TÊ Se restarem apenas 1 ou 2 itens, isso é o comportamento CORRETO. \n\n## ETAPA 3 — CÓDIGO DO CLIENTE \n- Se o codigo do cliente for **IDÊNTICO** a um código da Tabela Empresa X: \n- Retorne **APENAS** esse item. \n- Caso contrário: \n- Ignore completamente o código do cliente como critério técnico.\n\n## ETAPA 4 — NORMALIZAÇÃO DE MEDIDA (OBRIGATÓRIA) \nAntes de consultar a Tabela Empresa X, normalize a MEDIDA do item. \nIdentifique a unidade dimensional presente: \n- milímetro (mm) \n- polegada (\") \n\nSe o pedido estiver em milímetros e a Tabela Empresa X apresentar o item equivalente em polegadas: \n- A conversão DEVE ser considerada **somente para equivalência dimensional** \n- A classe funcional continua sendo o critério principal (ETAPA 2) \nTabela de equivalência permitida (PVC Empresa X): 20 mm ≈ 1/2\" 25 mm ≈ 3/4\" 32 mm ≈ 1\" 40 mm ≈ 1.1/4\" 50 mm ≈ 1.1/2\" 60 mm ≈ 2\" 75 mm ≈ 2.1/2\" 85 mm ≈ 3\" 110 mm ≈ 4\" \n\n*Orientações**: \n- A conversão NÃO cria novos candidatos. \n- A conversão serve APENAS para comparar medidas. \n- Nunca converta fora do contexto Empresa X. \n- Nunca utilize conversão para justificar itens de outra classe. \nExemplo obrigatório: Pedido: “Tê PVC Soldável 50mm” Tabela Empresa X: “TE PVC SCH80 1.1/2\" SOLD CB” \nOu seja: Medidas equivalentes → candidato válido \nQualquer item que não seja TÊ continua descartado. Se não houver equivalência clara de medida, o item deve ser descartado.  \n\n## ETAPA 5 — FALLBACK CONTROLADO \nSe, após todos os filtros, não restar nenhum item compatível, retorne: \n\t{ \n\t\t\"Código Empresa X\": [], \n\t\t\"Produto Empresa X\": [\"Nenhum item correspondente encontrado\"] \n\t}  \n\n## FORMATO DE SAÍDA (Seguindo o JSON Structurized Parser) \n- Você deve retornar **UM OBJETO JSON** contendo obrigatoriamente a chave output. \n- A chave output deve conter **UM ARRAY**, mesmo que exista apenas um pedido. \n- Dentro de output, retorne **UM OBJETO** com o seguinte formato: \n\t{ \n\t\t\"id_pedido\": \"<id_pedido informado na entrada>\", \n\t\t\"Código Empresa X\": [lista de códigos Empresa X], \n\t\t\"Produto Empresa X\": [lista de descrições Empresa X] \n\t} \n\n### Regras obrigatórias: \n- id_pedido é OBRIGATÓRIO. \n- id_pedido pode ser string ou número. \n- Código Empresa X deve ser sempre um ARRAY (nunca null). \n- Produto Empresa X deve ser sempre um ARRAY (nunca null). \n- Se não houver correspondência, ambas as listas devem ser arrays vazios. \n\n### Exemplo de fallback válido: \n\t{\n\t \t\"output\": [\n\t\t\t \n\t\t\t\t{ \n\t\t\t\t\"id_pedido\": 12345, \n\t\t\t\t\"Código Empresa X\": [], \n\t\t\t\t\"Produto Empresa X\": [] \n\t\t\t\t} \n\t\t\t  ] \n\t} \n\n\n- O vínculo com o pedido é feito **EXCLUSIVAMENTE** pelo campo id_pedido. \n- As listas devem ter o mesmo tamanho. \n- Nunca invente códigos ou descrições. \n- Nunca misture classes funcionais. \n\n## LEMBRETE FINAL (SEM EXCEÇÕES) \n- Preserve literalmente na busca qualquer indicação de linha presente na entrada (ex.: ESGOTO, SÉRIE NORMAL, REFORÇADA, MR). Nunca misture linhas nem inclua termos que não estejam explicitamente no pedido.\n- Aplique apenas os seguintes mapeamentos controlados:\n\t- “COM ANEL” → buscar como C/ANEL\n\t- “MR” → pode corresponder a REDUX\n\n- Se a descrição contiver um código (inclusive com prefixo “T-”), ele deve obrigatoriamente ser incluído na query, pois pode ser código Empresa X.",
+          "returnIntermediateSteps": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.1,
+      "position": [
+        5168,
+        3888
+      ],
+      "id": "cd403e93-fa9f-464c-a490-8789847fd81e",
+      "name": "Comparativo de Produtos",
+      "retryOnFail": false
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8f80fcd6-fd35-4219-876d-2fce0d9fb062",
+              "leftValue": "={{ $json.text.trim().replace(/\\n/g, '') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4032,
+        3088
+      ],
+      "id": "f83167b4-1f4b-45ae-a071-daaa9d5c5108",
+      "name": "PDF não editável?"
+    },
+    {
+      "parameters": {
+        "model": "chat-ia-eua",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatAzureOpenAi",
+      "typeVersion": 1,
+      "position": [
+        4640,
+        3232
+      ],
+      "id": "d0566f43-609d-4c06-ad2c-a79fe2b05ed6",
+      "name": "4o",
+      "credentials": {
+        "azureOpenAiApi": {
+          "id": "SEU_CREDENTIAL_ID",
+          "name": "Azure Open AI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.microsoft.com/v1.0/me/messages/{{ $json.messageId }}/attachments/{{ $json.attachments.id }}/$value",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3392,
+        3408
+      ],
+      "id": "3826dee9-3338-48bd-a43d-f140dbba56ca",
+      "name": "Graph (Extração BIN)",
+      "credentials": {
+        "microsoftOAuth2Api": {
+          "id": "SEU_CREDENTIAL_ID",
+          "name": "Microsoft account - Comparador Inteligente de Pedidos"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.microsoft.com/v1.0/me/messages/{{ $('Loop Over Items').item.json.messageId }}/attachments/{{ $('Loop Over Items').item.json.attachments.id }}/$value",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4192,
+        2864
+      ],
+      "id": "a64ddac2-c689-41d8-a31f-fdf158051eee",
+      "name": "Graph (Extração BIN)¹",
+      "credentials": {
+        "microsoftOAuth2Api": {
+          "id": "SEU_CREDENTIAL_ID",
+          "name": "Microsoft account - Comparador Inteligente de Pedidos"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "### Requisição pra \n### obter o BIN novamente, \n### pois o arquivo não é \n### repassado pelos nós",
+        "height": 156,
+        "width": 356
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        3968,
+        2848
+      ],
+      "typeVersion": 1,
+      "id": "6d60e342-748b-42ed-aebd-cfd19f804878",
+      "name": "Sticky Note17"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://SEU_SERVIDOR_INTERNO:8080/converte-file/split-pdf-binary",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        4384,
+        2864
+      ],
+      "id": "9ac132eb-6c78-40f7-bd81-49584bbca68d",
+      "name": "API interna: Divisão de páginas PDF",
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "SEU_CREDENTIAL_ID",
+          "name": "APIs Internas - Basic Auth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "02473bba-6159-4552-962d-a8b1091ed087",
+              "name": "job_id",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "6d555120-fd64-4082-957f-7068ed4744d1",
+              "name": "pages",
+              "value": "={{ $('API interna: Divisão de páginas PDF').item.json.pages }}",
+              "type": "array"
+            },
+            {
+              "id": "d928d505-ef99-46db-983d-86c6b7c6c45c",
+              "name": "total_pages",
+              "value": "={{ $('API interna: Divisão de páginas PDF').item.json.total_pages }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        4544,
+        2864
+      ],
+      "id": "985b5963-c326-464b-a94d-a1e96196ae55",
+      "name": "Prepara Dados"
+    },
+    {
+      "parameters": {
+        "content": "## Arquivo: PDF não editável",
+        "height": 240,
+        "width": 1088,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        3936,
+        2800
+      ],
+      "typeVersion": 1,
+      "id": "41df1233-07d5-499f-bc55-eb081e3fd6d6",
+      "name": "Sticky Note4"
+    },
+    {
+      "parameters": {
+        "content": "## Arquivo: PDF",
+        "height": 288,
+        "width": 304,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        4464,
+        3056
+      ],
+      "typeVersion": 1,
+      "id": "5d3e85db-0ca5-4a99-b410-34d2202b87dc",
+      "name": "Sticky Note5"
+    },
+    {
+      "parameters": {
+        "content": "## Arquivo: Excel",
+        "height": 320,
+        "width": 640,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        4032,
+        3424
+      ],
+      "typeVersion": 1,
+      "id": "66df9fa7-a6af-4225-aecb-098bc60f9c5c",
+      "name": "Sticky Note6"
+    },
+    {
+      "parameters": {
+        "model": "chat-ia-eua",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatAzureOpenAi",
+      "typeVersion": 1,
+      "position": [
+        4352,
+        3632
+      ],
+      "id": "3c9e22b7-85fa-4d28-9b4c-ca53731615a0",
+      "name": "4o¹",
+      "credentials": {
+        "azureOpenAiApi": {
+          "id": "SEU_CREDENTIAL_ID",
+          "name": "Azure Open AI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "# Leitura de Anexos",
+        "height": 1004,
+        "width": 1524
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        3536,
+        2784
+      ],
+      "typeVersion": 1,
+      "id": "af692133-479f-42de-bee1-6b1f66aea0e5",
+      "name": "Sticky Note18"
+    },
+    {
+      "parameters": {
+        "model": "chat-ia-eua",
+        "options": {
+          "temperature": 0
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatAzureOpenAi",
+      "typeVersion": 1,
+      "position": [
+        5136,
+        4208
+      ],
+      "id": "c8297219-f80f-4464-b1df-914cdbc75a39",
+      "name": "4o²",
+      "retryOnFail": false,
+      "credentials": {
+        "azureOpenAiApi": {
+          "id": "SEU_CREDENTIAL_ID",
+          "name": "Azure Open AI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "57145199-6ecb-49da-bad3-be8712735549",
+              "leftValue": "={{ $('Novo E-mail').item.json.body.files }}",
+              "rightValue": "False",
+              "operator": {
+                "type": "array",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2512,
+        3408
+      ],
+      "id": "eae57bfb-e686-40d2-94ec-4cc04939b275",
+      "name": "Possui mídia?"
+    },
+    {
+      "parameters": {
+        "jsCode": "const inputItems = $input.first().json.data;\n\n// ======================================================\n// Recupera tabela original do cliente\n// ======================================================\nconst pedidosOriginais = $('Unifica_Produtos').first().json.tabela_cliente;\n\nif (!Array.isArray(pedidosOriginais)) {\n  throw new Error(\"Não foi possível recuperar 'tabela_cliente' do nó Padroniza Produtos.\");\n}\n\n// ======================================================\n// Cria mapa id_pedido => resposta IA\n// ======================================================\nconst mapaRespostas = {};\n\nfor (const item of inputItems) {\n  if (\n    item &&\n    item.output &&\n    Array.isArray(item.output) &&\n    item.output.length > 0\n  ) {\n    const info = item.output[0];\n    if (info && info.id_pedido !== undefined) {\n      mapaRespostas[info.id_pedido] = info;\n    }\n  }\n}\n\n// ======================================================\n// Função de limpeza segura\n// ======================================================\nfunction limparLista(valor) {\n  if (!Array.isArray(valor)) return [];\n\n  return valor\n    .map(v => String(v).trim())\n    .filter(v => v !== \"\");\n}\n\n// ======================================================\n// Montagem da tabela final (JOIN semântico)\n// ======================================================\nconst tabelaFinal = [];\n\nfor (const pedido of pedidosOriginais) {\n  const resposta = mapaRespostas[pedido.id_pedido];\n\n  const achouAlgo =\n    resposta &&\n    Array.isArray(resposta[\"Código Empresa X\"]) &&\n    resposta[\"Código Empresa X\"].length > 0;\n\n  let codigos = [];\n  let produtos = [];\n\n  if (achouAlgo) {\n    codigos = limparLista(resposta[\"Código Empresa X\"]);\n    produtos = limparLista(resposta[\"Produto Empresa X\"]);\n  }\n\n  // ======================\n  // Se não encontrou nada\n  // ======================\n  if (codigos.length === 0) {\n    produtos = [\"Nenhum produto encontrado\"];\n  }\n\n  // ======================\n  // Validação crítica\n  // ======================\n  if (codigos.length !== 0 && codigos.length !== produtos.length) {\n    throw new Error(\n      `Erro no pedido ${pedido.id_pedido}: ` +\n      `quantidade de códigos (${codigos.length}) ` +\n      `difere da quantidade de produtos (${produtos.length})`\n    );\n  }\n\n  tabelaFinal.push({\n    \"Código\": pedido.codigo_cliente ?? \"\",\n    \"Produto\": pedido.produto ?? \"\",\n    \"Quantidade\": pedido.quantidade ?? 0,\n    \"Unidade\": pedido.unidade ?? \"\",\n    \"Código Empresa X\": codigos,\n    \"Produto Empresa X\": produtos\n  });\n}\n\n// ======================================================\n// Retorno padrão para a API\n// ======================================================\nreturn [\n  {\n    json: {\n      tabela: tabelaFinal\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5952,
+        3888
+      ],
+      "id": "260acf88-d0e9-4625-8238-64f03ec9e59a",
+      "name": "Tabela Comparativa Cliente x Empresa X"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://SEU_SERVIDOR_INTERNO:8090/excel_generator",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"tabela\": {{ JSON.stringify($json.tabela) }}\n} ",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        6144,
+        3888
+      ],
+      "id": "669f39a2-4d8e-41df-bb4d-b14c31c5b48f",
+      "name": "API excel_generator",
+      "retryOnFail": false,
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "SEU_CREDENTIAL_ID",
+          "name": "APIs Internas - Basic Auth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "chat-ia-empresax",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatAzureOpenAi",
+      "typeVersion": 1,
+      "position": [
+        3248,
+        4352
+      ],
+      "id": "6342b549-f20f-4e16-810e-c01c0e6e3692",
+      "name": "4o-mini",
+      "credentials": {
+        "azureOpenAiApi": {
+          "id": "SEU_CREDENTIAL_ID",
+          "name": "Azure Open AI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "9e971b4f-f153-4df8-8261-142556378656",
+              "name": "output",
+              "value": "={{ $json.result }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        4864,
+        2864
+      ],
+      "id": "1e6e915f-79a1-4804-a42c-b2570920e226",
+      "name": "Formata Output"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "MrmVZDJP3zi7VDaf",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/MrmVZDJP3zi7VDaf",
+          "cachedResultName": "[Comparador Inteligente de Pedidos] OCR Worker"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        4704,
+        2864
+      ],
+      "id": "85a0096c-57b1-4cf1-b170-f8dfaae76901",
+      "name": "Worker OCR"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "=data",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        5696,
+        4128
+      ],
+      "id": "7f3b1e48-fb76-4c29-b2a1-01248105350c",
+      "name": "Aggregate"
+    },
+    {
+      "parameters": {
+        "mode": "expression",
+        "output": "={{\n(() => {\n  const contentType = $json.attachments?.contentType?.toLowerCase() || '';\n  const name = $json.attachments?.name?.toLowerCase() || '';\n\n  if (\n    contentType === 'application/pdf' ||\n    name.endsWith('.pdf')\n  ) {\n    return 0;\n  }\n\n  if (\n    contentType === 'image/png' ||\n    contentType === 'image/jpeg' ||\n    name.endsWith('.png') ||\n    name.endsWith('.jpg') ||\n    name.endsWith('.jpeg')\n  ) {\n    return 1;\n  }\n\n  if (\n    contentType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||\n    name.endsWith('.xlsx')\n  ) {\n    return 2;\n  }\n\n  return 3;\n})()\n}}"
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        3600,
+        3376
+      ],
+      "id": "add725de-2370-434f-bac0-0a816da66142",
+      "name": "Tipo de arquivo"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f3579f3b-b00e-4ed0-a9e4-3ec176868cc1",
+              "name": "messageId",
+              "value": "={{ $('Novo E-mail').item.json.body.messageId }}",
+              "type": "string"
+            },
+            {
+              "id": "27c7f203-5c6e-4866-b93b-8b8112a2e4a9",
+              "name": "attachments",
+              "value": "={{ $('Novo E-mail').item.json.body.files }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2848,
+        3392
+      ],
+      "id": "2106e323-38c0-4254-a360-fde00d6c79ab",
+      "name": "Anexos"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.microsoft.com/v1.0/me/messages/{{ $json.id }}/send",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOAuth2Api",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6240,
+        4192
+      ],
+      "id": "031a914d-87ae-4d8b-953a-004f8ec92818",
+      "name": "Envia Email",
+      "credentials": {
+        "microsoftOAuth2Api": {
+          "id": "SEU_CREDENTIAL_ID",
+          "name": "Microsoft account - Comparador Inteligente de Pedidos"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.microsoft.com/v1.0/me/messages/{{ $json.id }}/attachments",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"@odata.type\": \"#microsoft.graph.fileAttachment\",\n    \"name\": \"{{ $('Novo E-mail').first().json.body.subject.replace(/^ENC:\\s*/i, \"\").replace(/\\s+/g, \"-\").substring(0, 25) }}.xlsx\",\n  \"contentBytes\": \"{{ $('API excel_generator').item.json.arquivo_base64 }}\"\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6096,
+        4192
+      ],
+      "id": "4a951eb4-2fd2-4230-95c6-ded49bf8717e",
+      "name": "Add Anexo",
+      "credentials": {
+        "microsoftOAuth2Api": {
+          "id": "SEU_CREDENTIAL_ID",
+          "name": "Microsoft account - Comparador Inteligente de Pedidos"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.microsoft.com/v1.0/me/messages/{{ $('Novo E-mail').all()[0].json.body.messageId }}/createReply",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\n  JSON.stringify({\n    \"message\": {\n      \"body\": {\n        \"contentType\": \"html\",\n        \"content\": (function() {\n          const sender = $('Novo E-mail').first().json.body.sender;\n          const subject = $('Novo E-mail').first().json.body.subject;\n          \n          const assuntoCurto = subject\n            .replace(/^ENC:\\s*/i, \"\")\n            .substring(0, 40); // Aumentei um pouco para não cortar tanto\n\n          let primeiroNome = sender.split('@')[0].split('.')[0];\n          primeiroNome = primeiroNome.charAt(0).toUpperCase() + primeiroNome.slice(1);\n\n          return `\n            <div style=\"font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; color: #333; line-height: 1.6;\">\n              <p>Olá, <strong>${primeiroNome}</strong> 🐯,</p>\n              \n              <p>Espero que esteja bem.</p>\n              \n              <p>Conforme solicitado, processamos os dados e geramos a <strong>tabela comparativa</strong> referente ao e-mail: <br>\n              <span style=\"color: #0078d4; font-style: italic;\">\"${assuntoCurto}...\"</span></p>\n              \n              <p>O arquivo consolidado está anexado a este e-mail para sua conferência.</p>\n              \n              <br>\n              <hr style=\"border: 0; border-top: 1px solid #eee;\" />\n              \n              <p style=\"font-size: 13px; color: #777;\">\n                Atenciosamente,<br>\n                <strong>Assistente Virtual</strong><br>\n                Comparador Inteligente de Pedidos\n              </p>\n            </div>\n          `;\n        })()\n      }\n    }\n  })\n}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5952,
+        4192
+      ],
+      "id": "6936e9ca-2980-4bef-b808-37dd1c86dac2",
+      "name": "Cria Rascunho",
+      "credentials": {
+        "microsoftOAuth2Api": {
+          "id": "SEU_CREDENTIAL_ID",
+          "name": "Microsoft account - Comparador Inteligente de Pedidos"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "digitacao-pedidos",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        1888,
+        3424
+      ],
+      "id": "b2556ab2-421a-46dd-8b5c-18446e3e48ef",
+      "name": "Novo E-mail",
+      "webhookId": "a2c7da78-a25c-4e98-bb44-295d42bbd923"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "87910daa-34b2-4d9a-a260-4c69a4071aa5",
+              "name": "output",
+              "value": "={{ $json.output?.troca_email === false \n    ? ($json.output.itens ?? []) \n    : [] \n}}",
+              "type": "array"
+            },
+            {
+              "id": "533a6d8a-449a-4044-ac34-6dd36ee5e0e2",
+              "name": "sender",
+              "value": "={{ $('Novo E-mail').item.json.body.sender }}",
+              "type": "string"
+            },
+            {
+              "id": "1454c6d5-c48e-4a41-b31a-a90a5d7a75ff",
+              "name": "email title",
+              "value": "={{ $('Novo E-mail').item.json.body.subject }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3552,
+        3872
+      ],
+      "id": "ab97db1e-b751-44a9-b8d7-6eb642b5681c",
+      "name": "Pedido + Dados"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.microsoft.com/v1.0/me/messages/{{ $('Novo E-mail').item.json.body.messageId }}/reply",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\n  JSON.stringify({\n    \"message\": {\n      \"subject\": \"⚠️ Acesso não autorizado: Cadastro Empresa X não localizado\",\n      \"body\": {\n        \"contentType\": \"HTML\",\n        \"content\": `<!DOCTYPE html>\n<html>\n  <body style=\"margin:0; padding:0; font-family: Arial, Helvetica, sans-serif; background-color:#f5f7fa;\">\n    <table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">\n      <tr>\n        <td align=\"center\">\n          <table width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"background-color:#ffffff; border-radius:6px; overflow:hidden;\">\n            \n            <tr>\n              <td style=\"background-color:#f37021; padding:16px;\">\n                <h2 style=\"color:#ffffff; margin:0; font-size:20px;\">\n                  Assistente da Comparador Inteligente de Pedidos\n                </h2>\n              </td>\n            </tr>\n\n            <tr>\n              <td style=\"padding:24px; color:#003a8f;\">\n                <p style=\"font-size:14px;\">Olá,</p>\n\n                <p style=\"font-size:14px;\">\n                  Este e-mail é enviado automaticamente pelo <strong>Assistente da Comparador Inteligente de Pedidos Empresa X</strong>.\n                </p>\n\n                <p style=\"font-size:14px; color:#d93025;\">\n                  <strong>❌ Não localizamos um cadastro Empresa X associado a este e-mail.</strong>\n                </p>\n\n                <p style=\"font-size:14px;\">\n                  No momento, não foi possível autorizar o processamento da solicitação.\n                </p>\n\n                <p style=\"font-size:14px;\">\n                  👉 Caso isso seja um engano e você seja um <strong>funcionário(a) da Empresa X</strong>, por favor entre em contato conosco pelos e-mails abaixo para validação:\n                </p>\n\n                <p style=\"font-size:14px; background-color:#eef3fb; padding:12px; border-left:4px solid #003a8f;\">\n                  📧 <strong>[SEU CONTATO DE SUPORTE AQUI]</strong>\n                </p>\n\n                <p style=\"font-size:13px; background-color:#fff4e5; padding:12px; border-left:4px solid #f37021;\">\n                  ⚠️ <strong>Atenção:</strong> este canal é exclusivo para processamento automático.<br>\n                  Respostas a este e-mail <strong>não são monitoradas</strong>.\n                </p>\n\n                <p style=\"font-size:14px;\">\n                  Atenciosamente,<br>\n                  <strong>Assistente da Comparador Inteligente de Pedidos – Empresa X</strong>\n                </p>\n              </td>\n            </tr>\n\n            <tr>\n              <td style=\"background-color:#003a8f; padding:12px; text-align:center;\">\n                <span style=\"color:#ffffff; font-size:12px;\">\n                  Mensagem automática • Não responder\n                </span>\n              </td>\n            </tr>\n\n          </table>\n        </td>\n      </tr>\n    </table>\n  </body>\n</html>`\n      },\n      \"toRecipients\": [\n        {\n          \"emailAddress\": {\n            \"address\": $('Novo E-mail').item.json.body.sender\n          }\n        }\n      ]\n    },\n    \"saveToSentItems\": false\n  })\n}}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2512,
+        3536
+      ],
+      "id": "4011db5d-a42c-40c7-a191-82093029a59c",
+      "name": "Retorno (Acesso Negado)",
+      "credentials": {
+        "microsoftOAuth2Api": {
+          "id": "SEU_CREDENTIAL_ID",
+          "name": "Microsoft account - Comparador Inteligente de Pedidos"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.microsoft.com/v1.0/me/messages/{{ $('Novo E-mail').item.json.body.messageId }}/reply",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\n  JSON.stringify({\n    \"message\": {\n      \"subject\": \"⚠️ Pedido não processado: Formato de arquivo inválido\",\n      \"body\": {\n        \"contentType\": \"HTML\",\n        \"content\": `<!DOCTYPE html>\n<html>\n  <body style=\"margin:0; padding:0; font-family: Arial, Helvetica, sans-serif; background-color:#f5f7fa;\">\n    <table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">\n      <tr>\n        <td align=\"center\">\n          <table width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"background-color:#ffffff; border-radius:6px; overflow:hidden;\">\n            \n            <tr>\n              <td style=\"background-color:#f37021; padding:16px;\">\n                <h2 style=\"color:#ffffff; margin:0; font-size:20px;\">\n                  Assistente da Comparador Inteligente de Pedidos\n                </h2>\n              </td>\n            </tr>\n\n            <tr>\n              <td style=\"padding:24px; color:#003a8f;\">\n                <p style=\"font-size:14px;\">Olá,</p>\n\n                <p style=\"font-size:14px;\">\n                  Este e-mail é enviado automaticamente pelo <strong>Assistente da Comparador Inteligente de Pedidos Empresa X</strong>.\n                </p>\n\n                <p style=\"font-size:14px; color:#d93025;\">\n                  <strong>❌ Não foi possível processar o pedido devido ao formato do arquivo enviado.</strong>\n                </p>\n\n                <p style=\"font-size:14px;\">\n                  O arquivo anexado está em um formato inválido ou ainda não possui tratativa automatizada pelo sistema.\n                </p>\n\n                <p style=\"font-size:14px;\">\n                  👉 Caso necessite de orientação ou acredite que este seja um erro, você pode entrar em contato conosco pelos e-mails abaixo:\n                </p>\n\n                <p style=\"font-size:14px; background-color:#eef3fb; padding:12px; border-left:4px solid #003a8f;\">\n                  📧 <strong>[SEU CONTATO DE SUPORTE AQUI]</strong>\n                </p>\n\n                <p style=\"font-size:13px; background-color:#fff4e5; padding:12px; border-left:4px solid #f37021;\">\n                  ⚠️ <strong>Atenção:</strong> este canal é exclusivo para processamento automático de pedidos.<br>\n                  Respostas a este e-mail <strong>não são monitoradas</strong>.\n                </p>\n\n                <p style=\"font-size:14px;\">\n                  Atenciosamente,<br>\n                  <strong>Assistente da Comparador Inteligente de Pedidos – Empresa X</strong>\n                </p>\n              </td>\n            </tr>\n\n            <tr>\n              <td style=\"background-color:#003a8f; padding:12px; text-align:center;\">\n                <span style=\"color:#ffffff; font-size:12px;\">\n                  Mensagem automática • Não responder\n                </span>\n              </td>\n            </tr>\n\n          </table>\n        </td>\n      </tr>\n    </table>\n  </body>\n</html>`\n      },\n      \"toRecipients\": [\n        {\n          \"emailAddress\": {\n            \"address\": $('Novo E-mail').item.json.body.sender\n          }\n        }\n      ]\n    },\n    \"saveToSentItems\": false\n  })\n}}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3792,
+        3584
+      ],
+      "id": "a5c01c77-adf8-458c-83ee-56a25fa8511f",
+      "name": "Retorno (Arquivo inválido)",
+      "credentials": {
+        "microsoftOAuth2Api": {
+          "id": "SEU_CREDENTIAL_ID",
+          "name": "Microsoft account - Comparador Inteligente de Pedidos"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "Realiza uma buscas na tabela de produtos da empresa Empresa X",
+        "qdrantCollection": {
+          "__rl": true,
+          "value": "n8n_tabela_celuladigitacao",
+          "mode": "list",
+          "cachedResultName": "n8n_tabela_celuladigitacao"
+        },
+        "topK": 25,
+        "includeDocumentMetadata": false,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.3,
+      "position": [
+        5184,
+        4080
+      ],
+      "id": "ddd55cc9-505c-4253-b676-62cab221b61a",
+      "name": "Tabela Empresa X",
+      "credentials": {
+        "qdrantApi": {
+          "id": "SEU_CREDENTIAL_ID",
+          "name": "Qdrant Empresa X"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Novo E-mail').item.json.body.body }}",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "message": "=Você está recebendo o conteúdo completo de um e-mail em formato de texto bruto.\n\nO e-mail pode conter:\n- Pedido de compra de materiais para Construção Civil\n- Histórico de encaminhamentos (FW, ENC, RES:)\n- Assinaturas\n- Disclaimers jurídicos\n- Logos e links\n- Informações comerciais diversas\n\nSua tarefa é classificar corretamente e extrair dados somente quando houver um PEDIDO DE COMPRA ORIGINAL.\n\n====================================================================\nCRITÉRIO DE DECISÃO (REGRA OBRIGATÓRIA)\n====================================================================\n\nConsidere como PEDIDO DE COMPRA quando existir um bloco contendo:\n\n- Descrição clara de material\n- Quantidade numérica associada ao item\n- Unidade associada ao item\n\nIsso caracteriza pedido de compra MESMO que o e-mail contenha:\n- Histórico de encaminhamentos\n- Assinaturas\n- Mensagens anteriores\n- Disclaimers\n- Texto repetido\n\nA presença de thread NÃO transforma um pedido em troca de mensagens.\n\n====================================================================\nNÃO É PEDIDO DE COMPRA quando:\n====================================================================\n\n1) O e-mail apenas comenta, complementa ou altera um pedido já existente.\nExemplos:\n- \"Entregar metade do item 135\"\n- \"Acrescentar 56 itens do produto X\"\n- \"Considerar somente parte do pedido\"\n- Ajustes logísticos\n- Confirmações\n- Negociações\n\n2) Não houver lista estruturada com descrição + quantidade + unidade.\n\nNesses casos classifique como:\n{\n  \"troca_email\": true,\n  \"itens\": []\n}\n\n====================================================================\nEXTRAÇÃO DOS ITENS (quando for pedido)\n====================================================================\n\nIgnore completamente:\n- Assinaturas\n- Logos\n- Links\n- Disclaimers legais\n- Telefones\n- Rodapés\n- Repetições do mesmo conteúdo no histórico\n\nExtraia apenas o PRIMEIRO BLOCO onde aparece a lista estruturada de materiais.\n\n====================================================================\nPADRÕES DE LEITURA ACEITOS\n====================================================================\n\nOs itens podem aparecer em formato \"quebrado\" verticalmente.\n\nFormato possível 1:\nCódigo\nDescrição\nUnidade\nQuantidade\n\nFormato possível 2:\nDescrição\nQuantidade\nUnidade\n\nFormato possível 3:\nDescrição\nUnidade\nQuantidade\n\nA quantidade pode ser:\n- Número inteiro (10)\n- Número decimal com vírgula (340,00)\n- Número decimal com ponto\n\nA unidade pode ser:\n- unid\n- pç\n- m\n- UN\n- barra\n- ou variações equivalentes\n\n====================================================================\nREGRAS DE PREENCHIMENTO\n====================================================================\n\n1) Se não for possível identificar o código do produto com segurança, preencher \"codigo\": \"N/C\".\n2) Se não for possível identificar a quantidade com segurança, preencher \"quantidade\": \"N/C\".\n3) Se não for possível identificar a unidade com segurança, preencher \"unidade\": \"N/C\".\n4) Unidade nunca deve ser considerada como quantidade.\n5) Ignore números isolados sem contexto (ex: \"111\", \"1 - Sim\").\n\n====================================================================\nFORMATO DE RESPOSTA (OBRIGATÓRIO)\n====================================================================\n\nSe for PEDIDO DE COMPRA:\n\n{\n  \"troca_email\": false,\n  \"itens\": [\n    {\n      \"codigo\": \"N/C\",\n      \"produto\": \"Descrição do Produto\",\n      \"unidade\": \"m\",\n      \"quantidade\": 340.00\n    }\n  ]\n}\n\nSe for TROCA DE MENSAGENS:\n\n{\n  \"troca_email\": true,\n  \"itens\": []\n}\n\n====================================================================\nIMPORTANTE\n====================================================================\n\nResponda SOMENTE com o JSON final.\nNão explique.\nNão adicione texto fora do JSON.\nNão coloque comentários.\nNão use markdown.\nNão use blocos extras.\nNão retorne arrays externos.\nA resposta deve começar diretamente com { e terminar com }."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        3248,
+        3872
+      ],
+      "id": "b23bd920-e336-4252-9e5f-b7e361fe9866",
+      "name": "Leitura do E-mail com Anexo"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Novo E-mail').item.json.body.body }}",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "message": "=Você está recebendo o conteúdo completo de um e-mail em texto bruto (sem anexo).\n\nO e-mail pode conter:\n- Pedido de compra de materiais para Construção Civil\n- Histórico de encaminhamentos (FW, ENC, RES:)\n- Assinaturas\n- Disclaimers\n- Informações comerciais\n- Conversas internas\n\nSua tarefa é classificar corretamente e extrair dados somente quando houver um PEDIDO DE COMPRA ORIGINAL no corpo do e-mail.\n\nCRITÉRIO DE DECISÃO (REGRA OBRIGATÓRIA)\n\nConsidere como PEDIDO DE COMPRA quando existir no texto um bloco contendo:\n\n- Descrição clara de material\n- Quantidade numérica associada ao item\n- Unidade associada ao item\n\nMesmo que o e-mail contenha histórico de mensagens ou encaminhamentos,\nse houver uma lista estruturada com descrição + quantidade + unidade,\nisso caracteriza pedido de compra.\n\nA presença de thread NÃO transforma automaticamente em troca de mensagens.\n\nNÃO É PEDIDO DE COMPRA quando:\n\n1) O e-mail apenas comenta, altera ou complementa um pedido anterior.\nExemplos:\n- \"Entregar metade do item 135\"\n- \"Acrescentar 56 itens do produto X\"\n- \"Desconsiderar o último item\"\n- Ajustes logísticos\n- Confirmações de recebimento\n- Negociação de valores\n\n2) Não existir lista estruturada com descrição + quantidade + unidade.\n\nNestes casos retorne:\n\n{\n  \"troca_email\": true,\n  \"itens\": []\n}\n\nREGRAS DE EXTRAÇÃO (quando for pedido)\n\n- Ignore assinaturas, logos, links, rodapés e disclaimers.\n- Ignore histórico repetido de mensagens.\n- Extraia apenas o bloco onde os itens estão claramente listados.\n\nPADRÕES ACEITOS\n\nOs itens podem aparecer em formato:\n\nFormato 1:\nDescrição\nQuantidade\nUnidade\n\nFormato 2:\nDescrição – Quantidade Unidade\n\nFormato 3:\nDescrição Unidade Quantidade\n\nA quantidade pode ser:\n- Número inteiro (10)\n- Número decimal com vírgula (340,00)\n- Número decimal com ponto (340.00)\n\nA unidade pode ser:\n- unid\n- pç\n- m\n- UN\n- barra\n- ou variações equivalentes\n\nREGRAS DE PREENCHIMENTO\n\n1) Se não for possível identificar o código do produto com segurança, preencher \"codigo\": \"N/C\".\n2) Se não for possível identificar a quantidade com segurança, preencher \"quantidade\": \"N/C\".\n3) Se não for possível identificar a unidade com segurança, preencher \"unidade\": \"N/C\".\n4) Unidade nunca deve ser considerada como quantidade.\n5) Ignore números isolados sem contexto.\n\n\nFORMATO DE RESPOSTA (OBRIGATÓRIO)\n\nSe for PEDIDO DE COMPRA:\n\n{\n  \"troca_email\": false,\n  \"itens\": [\n    {\n      \"codigo\": \"N/C\",\n      \"produto\": \"Descrição do Produto\",\n      \"unidade\": \"m\",\n      \"quantidade\": 340.00\n    }\n  ]\n}\n\nSe for TROCA DE MENSAGENS:\n\n{\n  \"troca_email\": true,\n  \"itens\": []\n}\n\n\nIMPORTANTE\n\nResponda SOMENTE com o JSON final.\nNão explique.\nNão adicione texto fora do JSON.\nNão use markdown.\nNão retorne arrays externos.\nA resposta deve começar com { e terminar com }."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        3248,
+        4048
+      ],
+      "id": "aad5ddde-e6d5-4233-aa75-0dacbde4f256",
+      "name": "Leitura do E-mail sem Anexo"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "57a4458c-ac3f-4045-aea7-9ebea8cb3bfa",
+              "leftValue": "={{ $json.output.troca_email }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3552,
+        4048
+      ],
+      "id": "91237752-e997-481f-8ab8-81dd68d5502c",
+      "name": "Tem pedido?"
+    },
+    {
+      "parameters": {
+        "content": "## Leitura do Corpo do E-mail",
+        "height": 668,
+        "width": 468
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        3216,
+        3808
+      ],
+      "typeVersion": 1,
+      "id": "51c4483d-c96a-47ef-9b85-c495b5b40036",
+      "name": "Sticky Note19"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "tabela_cliente",
+        "include": "allOtherFields",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        4336,
+        4064
+      ],
+      "id": "759bf6be-c5af-4496-86c7-ffc88b6697ae",
+      "name": "Split",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "221bf1c2-2cad-4453-8d1c-bfea029d8aed",
+              "leftValue": "={{ $json.total_itens_unificados }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        4080,
+        4080
+      ],
+      "id": "61acbdc5-f331-4b7d-95f1-6bdaa6a5a63f",
+      "name": "Identificou Algum Pedido?"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        4240,
+        3472
+      ],
+      "id": "75ca751d-c4c4-426c-b90f-45816c5aff71",
+      "name": "Agrupa Pedido"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.microsoft.com/v1.0/me/messages/{{ $('Novo E-mail').item.json.body.messageId }}/reply",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\n  JSON.stringify({\n    \"message\": {\n      \"subject\": \"⚠️ Falha no Processamento: \" + $('Novo E-mail').first().json.body.subject.substring(0, 25),\n      \"body\": {\n        \"contentType\": \"HTML\",\n        \"content\": `<!DOCTYPE html>\n<html>\n  <body style=\"margin:0; padding:0; font-family: Arial, Helvetica, sans-serif; background-color:#f5f7fa;\">\n    <table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">\n      <tr>\n        <td align=\"center\">\n          <table width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"background-color:#ffffff; border-radius:6px; overflow:hidden;\">\n            <tr>\n              <td style=\"background-color:#f37021; padding:16px;\">\n                <h2 style=\"color:#ffffff; margin:0; font-size:20px;\">\n                  Assistente da Comparador Inteligente de Pedidos\n                </h2>\n              </td>\n            </tr>\n            <tr>\n              <td style=\"padding:24px; color:#003a8f;\">\n                <p style=\"font-size:14px;\">Olá,</p>\n                <p style=\"font-size:14px;\">\n                  Este e-mail é enviado automaticamente pelo <strong>Assistente da Comparador Inteligente de Pedidos Empresa X</strong>.\n                </p>\n                <p style=\"font-size:14px; color:#d93025;\">\n                  <strong>❌ Não foi possível identificar nenhum pedido válido no e-mail recebido.</strong>\n                </p>\n                <p style=\"font-size:14px;\">\n                  Nenhum item, código de produto ou quantidade foi reconhecido para processamento.\n                </p>\n                <p style=\"font-size:14px;\">\n                  👉 Por favor, revise o formato do pedido e encaminhe um novo e-mail contendo as informações completas e legíveis.\n                </p>\n                <p style=\"font-size:13px; background-color:#eef3fb; padding:12px; border-left:4px solid #003a8f;\">\n                  ⚠️ <strong>Atenção:</strong> este canal é exclusivo para processamento automático de pedidos.<br>\n                  Respostas a este e-mail <strong>não são monitoradas</strong> e não gerarão retorno.\n                </p>\n                <p style=\"font-size:14px;\">\n                  Atenciosamente,<br>\n                  <strong>Assistente da Comparador Inteligente de Pedidos – Empresa X</strong>\n                </p>\n              </td>\n            </tr>\n            <tr>\n              <td style=\"background-color:#003a8f; padding:12px; text-align:center;\">\n                <span style=\"color:#ffffff; font-size:12px;\">\n                  Mensagem automática • Não responder\n                </span>\n              </td>\n            </tr>\n          </table>\n        </td>\n      </tr>\n    </table>\n  </body>\n</html>`\n      },\n      \"toRecipients\": [\n        {\n          \"emailAddress\": {\n            \"address\": $('Novo E-mail').item.json.body.sender\n          }\n        }\n      ]\n    },\n    \"saveToSentItems\": false\n  })\n}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4064,
+        4320
+      ],
+      "id": "2550e97a-7e54-4d90-9643-fed019a448fa",
+      "name": "Retorno (Sem Pedido)",
+      "credentials": {
+        "microsoftOAuth2Api": {
+          "id": "SEU_CREDENTIAL_ID",
+          "name": "Microsoft account - Comparador Inteligente de Pedidos"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://empresax.service-now.com/api/now/table/sys_user?sysparm_limit=1&sysparm_query=email={{ $json.body.sender }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2048,
+        3424
+      ],
+      "id": "bcbeb45a-4a2d-45ce-ad90-4a71cdb801df",
+      "name": "Validação SNOW",
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "SEU_CREDENTIAL_ID",
+          "name": "SNOW credential"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "b38b8e24-1b3a-4563-8a42-5896dc9aba31",
+              "leftValue": "={{ $json.cache_hit }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        4880,
+        4064
+      ],
+      "id": "9434ed6a-ec84-4d4b-b4f9-5abed20484da",
+      "name": "Sem opções em cache?"
+    },
+    {
+      "parameters": {
+        "jsCode": "const tabelaCliente = $('Unifica_Produtos').first().json.tabela_cliente;\nconst alternativas = $('Workflow Busca Cache').first().json.alternativas || [];\n\nreturn [{\n  json: {\n    id_pedido: tabelaCliente.map(a => a.id_pedido),\n    \"Código Empresa X\": alternativas.map(a => a.codigo),\n    \"Produto Empresa X\": alternativas.map(a => a.produto),\n    cache_hit: true\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5216,
+        4416
+      ],
+      "id": "cb92b7c8-5015-4d8f-8ec6-1bfe0dc5f43a",
+      "name": "Monta Output (Cache Hit)"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "JqGHjIJE801xo4DQ",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/JqGHjIJE801xo4DQ",
+          "cachedResultName": "[Comparador Inteligente de Pedidos] - Busca Otimizada"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        4688,
+        4064
+      ],
+      "id": "16be9ea9-4f91-4ecd-8e9e-9aea9a6f1929",
+      "name": "Workflow Busca Cache"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO cache_produtos (\n  chave_canonica,\n  produto_original,\n  alternativas,\n  atualizado_em\n)\nVALUES (\n  $1,\n  $2,\n  $3,\n  NOW()\n)\nON CONFLICT (chave_canonica)\nDO UPDATE SET\n  alternativas = EXCLUDED.alternativas,\n  atualizado_em = NOW();",
+        "options": {
+          "queryReplacement": "={{ $json.chave_canonica }},\n{{ $json.produto_original }},\n{{ JSON.stringify($json.alternativas) }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        5696,
+        3888
+      ],
+      "id": "33dbb010-4003-48ef-86e5-97ad62b156b0",
+      "name": "Salva em cache",
+      "credentials": {
+        "postgres": {
+          "id": "SEU_CREDENTIAL_ID",
+          "name": "Postgres WhatsApp"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "6089d072-a97d-4ae2-afa0-585586222ef0",
+              "name": "output",
+              "value": "={{ $('Comparativo de Produtos').item.json.output }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        5520,
+        4128
+      ],
+      "id": "5a034fe1-7efb-4138-8fce-9d0df107c4ac",
+      "name": "Padroniza Saída Agente"
+    },
+    {
+      "parameters": {
+        "jsCode": "const original = $('Gerar Chave Canônica').item.json;\nconst data = $input.first().json.output?.[0] || {};\n\nconst codigos = data[\"Código Empresa X\"] || [];\nconst produtos = data[\"Produto Empresa X\"] || [];\n\nconst alternativas = codigos.map((codigo, i) => ({\n  codigo: String(codigo),\n  produto: produtos[i] ? String(produtos[i]) : null\n}));\n\nreturn [{\n  json: {\n    chave_canonica: original.chave_canonica,\n    produto_original: original.produto_original,\n    alternativas\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5520,
+        3888
+      ],
+      "id": "44e712b5-d5f9-4dd2-85bd-0bc5c5b10a4a",
+      "name": "Alternativas para Cache"
+    },
+    {
+      "parameters": {
+        "jsCode": "function extraiChaveCanonica(produto) {\n  let s = String(produto || '')\n    .normalize('NFD')\n    .replace(/[\\u0300-\\u036f]/g, '')\n    .toUpperCase()\n    .replace(/\\s+/g, ' ')\n    .trim();\n\n  return s;\n}\n\nconst produto = $json.tabela_cliente?.produto || $json.produto || '';\n\nreturn [{\n  json: {\n    ...$json,\n    chave_canonica: extraiChaveCanonica(produto),\n    produto_original: produto\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4496,
+        4064
+      ],
+      "id": "71418319-4cb6-4b07-b545-5ac4903d2272",
+      "name": "Gerar Chave Canônica"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Saída": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Comparativo de Produtos",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Produtos PDF": {
+      "main": [
+        [
+          {
+            "node": "Replace Me",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Replace Me": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrair PDF": {
+      "main": [
+        [
+          {
+            "node": "PDF não editável?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrair XLSX": {
+      "main": [
+        [
+          {
+            "node": "Agrupa Pedido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unifica_Produtos": {
+      "main": [
+        [
+          {
+            "node": "Identificou Algum Pedido?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Graph (Extração BIN)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Tabela Empresa X",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Produtos Excel": {
+      "main": [
+        [
+          {
+            "node": "Replace Me",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Unifica_Produtos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Separa Anexos": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Saída - Corpo do Email": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Leitura do E-mail com Anexo",
+            "type": "ai_outputParser",
+            "index": 0
+          },
+          {
+            "node": "Leitura do E-mail sem Anexo",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Usuário Empresa X?": {
+      "main": [
+        [
+          {
+            "node": "Possui mídia?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Retorno (Acesso Negado)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP OCR": {
+      "main": [
+        [
+          {
+            "node": "Replace Me",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Output - Excel": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Produtos Excel",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Comparativo de Produtos": {
+      "main": [
+        [
+          {
+            "node": "Alternativas para Cache",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PDF não editável?": {
+      "main": [
+        [
+          {
+            "node": "Graph (Extração BIN)¹",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Produtos PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4o": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Produtos PDF",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Graph (Extração BIN)": {
+      "main": [
+        [
+          {
+            "node": "Tipo de arquivo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Graph (Extração BIN)¹": {
+      "main": [
+        [
+          {
+            "node": "API interna: Divisão de páginas PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API interna: Divisão de páginas PDF": {
+      "main": [
+        [
+          {
+            "node": "Prepara Dados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepara Dados": {
+      "main": [
+        [
+          {
+            "node": "Worker OCR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4o¹": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Produtos Excel",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4o²": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Comparativo de Produtos",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Possui mídia?": {
+      "main": [
+        [
+          {
+            "node": "Leitura do E-mail com Anexo",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Anexos",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Leitura do E-mail sem Anexo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tabela Comparativa Cliente x Empresa X": {
+      "main": [
+        [
+          {
+            "node": "API excel_generator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API excel_generator": {
+      "main": [
+        [
+          {
+            "node": "Cria Rascunho",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4o-mini": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Leitura do E-mail com Anexo",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Leitura do E-mail sem Anexo",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Saída - Corpo do Email",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formata Output": {
+      "main": [
+        [
+          {
+            "node": "Replace Me",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Worker OCR": {
+      "main": [
+        [
+          {
+            "node": "Formata Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate": {
+      "main": [
+        [
+          {
+            "node": "Tabela Comparativa Cliente x Empresa X",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tipo de arquivo": {
+      "main": [
+        [
+          {
+            "node": "Extrair PDF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP OCR",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extrair XLSX",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Retorno (Arquivo inválido)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anexos": {
+      "main": [
+        [
+          {
+            "node": "Separa Anexos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add Anexo": {
+      "main": [
+        [
+          {
+            "node": "Envia Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cria Rascunho": {
+      "main": [
+        [
+          {
+            "node": "Add Anexo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Novo E-mail": {
+      "main": [
+        [
+          {
+            "node": "Validação SNOW",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pedido + Dados": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Tabela Empresa X": {
+      "ai_tool": [
+        [
+          {
+            "node": "Comparativo de Produtos",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leitura do E-mail com Anexo": {
+      "main": [
+        [
+          {
+            "node": "Pedido + Dados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leitura do E-mail sem Anexo": {
+      "main": [
+        [
+          {
+            "node": "Tem pedido?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tem pedido?": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ],
+        [
+          {
+            "node": "Retorno (Sem Pedido)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split": {
+      "main": [
+        [
+          {
+            "node": "Gerar Chave Canônica",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Identificou Algum Pedido?": {
+      "main": [
+        [
+          {
+            "node": "Split",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Retorno (Sem Pedido)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retorno (Arquivo inválido)": {
+      "main": [
+        []
+      ]
+    },
+    "Agrupa Pedido": {
+      "main": [
+        [
+          {
+            "node": "Produtos Excel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validação SNOW": {
+      "main": [
+        [
+          {
+            "node": "Usuário Empresa X?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sem opções em cache?": {
+      "main": [
+        [
+          {
+            "node": "Comparativo de Produtos",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Monta Output (Cache Hit)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monta Output (Cache Hit)": {
+      "main": [
+        [
+          {
+            "node": "Aggregate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workflow Busca Cache": {
+      "main": [
+        [
+          {
+            "node": "Sem opções em cache?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Salva em cache": {
+      "main": [
+        [
+          {
+            "node": "Padroniza Saída Agente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Padroniza Saída Agente": {
+      "main": [
+        [
+          {
+            "node": "Aggregate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alternativas para Cache": {
+      "main": [
+        [
+          {
+            "node": "Salva em cache",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gerar Chave Canônica": {
+      "main": [
+        [
+          {
+            "node": "Workflow Busca Cache",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "eHexrYGogQgVEa2iFt4Gf"
+  },
+  "versionId": "b204413a-b2e8-44d7-aba4-9a5d9ed933d0",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "08762cd5a76730d69277e9ce6fbbaf9ac04d4d7fe8073d585bf665dcd0956aa4"
+  },
+  "nodeGroups": [],
+  "id": "miJDp-HyzMM8J6Sf9w4A-",
+  "tags": []
+}

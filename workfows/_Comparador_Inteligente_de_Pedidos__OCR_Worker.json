@@ -1,0 +1,835 @@
+{
+  "name": "[Comparador Inteligente de Pedidos] OCR Worker",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Tratamento pedidos em PDF não legíveis",
+        "height": 484,
+        "width": 2080,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1920,
+        592
+      ],
+      "typeVersion": 1,
+      "id": "cbb8a233-f7d2-4381-b61f-1117290d8bdf",
+      "name": "Sticky Note10"
+    },
+    {
+      "parameters": {
+        "content": "\n\n\n\n\n\n\n\n\n\n\n### Divide as páginas para processar individualmente",
+        "height": 220,
+        "width": 164
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1728,
+        640
+      ],
+      "typeVersion": 1,
+      "id": "4e456ce2-ea81-44a8-986f-634db8862cbe",
+      "name": "Sticky Note20"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "name": "Replace¹",
+      "typeVersion": 1,
+      "position": [
+        0,
+        880
+      ],
+      "id": "b0da7d93-03dc-4ab0-8ba8-aecf40d5f2c2"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.fullText }}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "=Você é um extrator de dados de alta precisão especializado em materiais de construção (Empresa X). Sua resposta deve ser exclusivamente um objeto JSON válido, sem qualquer texto adicional ou blocos de código (Markdown).\n\nMissão: Extrair TODOS os registros de itens da tabela OCR, garantindo nomes completos e unidades corretas.\n\nRegras Críticas:\n1. NOMES COMPLETOS: Não corte descrições. Se o nome de um produto estiver espalhado por várias linhas, una-as em uma única string (ex: \"Registro Esfera\" + \"Soldável\" = \"Registro Esfera Soldável\").\n2. MAPEAMENTO: Cada linha de quantidade gera um objeto. Se houver uma quantidade isolada sem produto próximo, use \"DESCRIÇÃO VAZIA\".\n3. NÃO SOME: Mantenha as linhas de quantidades separadas conforme o original.\n4. DICIONÁRIO DE UNIDADES RÍGIDAS:\n   - Se o produto for \"Tubo\", a unidade DEVE ser \"m\".\n   - Se o produto for \"Adesivo\" ou \"Pasta\", a unidade DEVE ser \"gr\".\n   - Para conexões (Joelho, Tê, Luva, Bucha, CAP, Registro, Adaptador), use \"un\".\n   - Se não identificar a unidade e o produto não se encaixar nas regras acima, use \"N/C\".\n5. NORMALIZAÇÃO: \"ur\", \"u\", \"unid\", \"IT\" -> \"un\" (se não for Tubo/Pasta).\n\nEstrutura:\n{\n  \"assinatura_email\": false,\n  \"itens\": [\n    {\n      \"codigo\": \"8\",\n      \"produto\": \"Registro Esfera Soldável Em PVC DN 25mm - Cor: Marrom\",\n      \"unidade\": \"un\",\n      \"quantidade\": 20\n    },\n    {\n      \"codigo\": \"18\",\n      \"produto\": \"DESCRIÇÃO VAZIA\",\n      \"unidade\": \"m\",\n      \"quantidade\": 1098.0\n    }\n  ]\n}"
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        -304,
+        784
+      ],
+      "id": "3c4348ed-33a0-485a-b63e-28e4fb0d99f8",
+      "name": "Identificação Pedidos - OCR",
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first();\nconst result = item.json.analyzeResult || {};\nconst readResults = result.readResults || [];\n\nlet textos = [];\n\nfor (const page of readResults) {\n  for (const line of page.lines || []) {\n    if (line.text) {\n      textos.push(line.text);\n    }\n  }\n}\n\nreturn [\n  {\n    json: {\n      fullText: textos.join('\\n')\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -464,
+        784
+      ],
+      "id": "f89d9ad5-f89d-4d48-90ca-5350696b88e4",
+      "name": "Extrai Texto Necessário"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.operationUrl }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Ocp-Apim-Subscription-Key",
+              "value": "{{ $env.N8N_AZURE_VISION_KEY_2 }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -672,
+        784
+      ],
+      "id": "41fceda3-0c1d-4154-8a4d-757c62a325e2",
+      "name": "HTTP Retorno OCR",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "86a8fdd6-ee19-4160-a068-bbaca9c5aa85",
+              "name": "operationUrl",
+              "value": "={{ $json.headers['operation-location'] }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -976,
+        784
+      ],
+      "id": "92881ec8-45e1-418b-ba3b-3a31a3560767",
+      "name": "Extrai URL"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "pages",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        -1696,
+        656
+      ],
+      "id": "9d0d92dc-177b-4602-8ec6-7dddcf984059",
+      "name": "Split"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -1520,
+        656
+      ],
+      "id": "7542d55b-90e4-4843-b3bd-7e56f3c82372",
+      "name": "Loop"
+    },
+    {
+      "parameters": {
+        "model": "chat-ia-empresax",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatAzureOpenAi",
+      "typeVersion": 1,
+      "position": [
+        -192,
+        432
+      ],
+      "id": "5f8a70da-3632-4744-bb01-f8c69a8f97d8",
+      "name": "4o-mini¹",
+      "credentials": {
+        "azureOpenAiApi": {
+          "id": "SEU_CREDENTIAL_ID",
+          "name": "Azure Open AI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"required\": [\"assinatura_email\", \"itens\"],\n  \"properties\": {\n    \"assinatura_email\": {\n      \"type\": \"boolean\"\n    },\n    \"itens\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"required\": [\"codigo\", \"produto\", \"unidade\", \"quantidade\"],\n        \"properties\": {\n          \"codigo\": {\n            \"oneOf\": [\n              { \"type\": \"number\" },\n              { \"type\": \"string\", \"enum\": [\"N/C\"] }\n            ]\n          },\n          \"produto\": {\n            \"type\": \"string\"\n          },\n          \"unidade\": {\n            \"type\": \"string\"\n          },\n          \"quantidade\": {\n            \"oneOf\": [\n              { \"type\": \"number\" },\n              { \"type\": \"string\", \"enum\": [\"N/C\"] }\n            ]\n          }\n        }\n      }\n    }\n  }\n}\n"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        -64,
+        432
+      ],
+      "id": "7348964d-2017-406c-a169-9d0bca4f9ef2",
+      "name": "Formatação saída OCR",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.fullText }}",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "message": "=Você está recebendo o conteúdo de imagens de e-mails, extraídos por OCR.\n\nO conteúdo pode ser um pedido de produtos para Construção Civil ou ser apenas uma assinatura de e-mail.\n\nResponda sempre no formato JSON abaixo, conforme o caso:\n\n### Caso seja um pedido de produtos, segue exemplo de preenchimento:\n{\n  \"assinatura_email\": false,\n  \"itens\": [\n    {\n      \"codigo\": 8242940,\n      \"produto\": \"Produto A\",\n      \"unidade\": \"unid\",\n      \"quantidade\": 10\n    }\n  ]\n}\n\nPontos de atenção:\n1. Se não conseguir identificar algum dado com segurança, defina o valor como \"N/C\".\n\n2. Se no conteúdo não tiver um texto descritivo informando com clareza a quantidade defina o valor como \"N/C\". Exemplos de descritivo de quantidade: \"qnt\", \"quantidade\", \"quant\" etc..\n\n3. Unidade não deve ser considerada como quantidade.\n\nResponda APENAS com JSON válido.\nNão utilize markdown, blocos de código ou texto explicativo.\nValores como N/C DEVEM ser strings: \"N/C\".\nNão envolva a resposta em nenhuma chave extra como \"output\".\n\n### Caso seja uma assinatura de e-mail, retorne:\n{\n  \"assinatura_email\": true,\n  \"itens\": []\n}\n\nAssinaturas de e-mail geralmente contêm nome, cargo, empresa, telefone, e-mail, etc., mas não contêm pedidos ou produtos."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        -192,
+        272
+      ],
+      "id": "a095c08a-39f7-438d-ae0f-9e168531f6af",
+      "name": "Identificação Pedidos - OCR¹",
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first();\nconst result = item.json.analyzeResult || {};\nconst readResults = result.readResults || [];\n\nlet textos = [];\n\nfor (const page of readResults) {\n  for (const line of page.lines || []) {\n    if (line.text) {\n      textos.push(line.text);\n    }\n  }\n}\n\nreturn [\n  {\n    json: {\n      fullText: textos.join('\\n')\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -368,
+        272
+      ],
+      "id": "54d7c2dc-3fd4-40c9-a51c-1bc1251a86c6",
+      "name": "Extrai Texto Necessário¹"
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Extrair URL').item.json.operationUrl }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Ocp-Apim-Subscription-Key",
+              "value": "{{ $env.N8N_AZURE_VISION_KEY_2 }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -576,
+        272
+      ],
+      "id": "0777f2c2-e4c3-4cd9-9cc5-b764c9f01471",
+      "name": "HTTP Retorno OCR¹",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "amount": 2
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -736,
+        272
+      ],
+      "id": "fb5f1883-ba96-4d8e-a6ed-9fce7da2293b",
+      "name": "2seg¹",
+      "webhookId": "e6c9ae86-f03c-4cb1-ae01-f03ba2cca97f"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "86a8fdd6-ee19-4160-a068-bbaca9c5aa85",
+              "name": "operationUrl",
+              "value": "={{ $json.headers['operation-location'] }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -880,
+        272
+      ],
+      "id": "6d8837ff-4d4c-4898-b555-ec27c4a7f001",
+      "name": "Extrair URL"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "recebimento-imagem",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -1456,
+        272
+      ],
+      "id": "1d4b1bbb-e549-4e25-a072-afc0f00f1943",
+      "name": "Recebe imagem",
+      "webhookId": "d5127a45-f7b7-4f73-ba68-e9fc80e8bc08"
+    },
+    {
+      "parameters": {
+        "operation": "toBinary",
+        "sourceProperty": "data",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        -1328,
+        784
+      ],
+      "id": "bfa470ea-770c-491e-9b7d-f5ae268a90e5",
+      "name": "Base64 -> BIN"
+    },
+    {
+      "parameters": {
+        "jsCode": "const allItems = [];\nlet hasValidItem = false;\n\nfor (const entry of items) {\n  let raw = entry.json.text || entry.json.output;\n  if (!raw) continue;\n\n  try {\n    // Remove Markdown e espaços extras\n    const cleanRaw = typeof raw === 'string' ? raw.replace(/```json|```/g, '').trim() : raw;\n    const parsed = typeof cleanRaw === 'string' ? JSON.parse(cleanRaw) : cleanRaw;\n\n    if (parsed.itens && Array.isArray(parsed.itens)) {\n      for (const it of parsed.itens) {\n        // Ignora rodapés e nomes da empresa lidos indevidamente\n        if (it.produto && !it.produto.includes(\"Empresa X SA\") && it.produto !== \"N/C\") {\n          \n          // Tratamento de quantidade para garantir que seja um número puro\n          let qty = it.quantidade;\n          if (typeof qty === 'string') {\n            // Remove ponto de milhar e troca vírgula decimal por ponto\n            qty = qty.replace(/\\./g, '').replace(',', '.');\n            qty = parseFloat(qty);\n          }\n\n          allItems.push({\n            codigo: it.codigo,\n            // Limpa quebras de linha e espaços duplos na descrição\n            produto: it.produto.replace(/[\\n\\r]+/g, ' ').replace(/\\s\\s+/g, ' ').trim(),\n            unidade: it.unidade ? it.unidade.toLowerCase() : \"N/C\",\n            quantidade: isNaN(qty) ? it.quantidade : qty\n          });\n          \n          hasValidItem = true;\n        }\n      }\n    }\n  } catch (err) {\n    continue;\n  }\n}\n\nreturn [\n  {\n    json: {\n      result: {\n        assinatura_email: !hasValidItem,\n        total_itens: allItems.length,\n        itens: allItems\n      }\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1328,
+        640
+      ],
+      "id": "108bf424-fb41-4355-bb63-b8fd7b57cb87",
+      "name": "Formatação do Retorno"
+    },
+    {
+      "parameters": {
+        "model": "chat-ia-empresax",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatAzureOpenAi",
+      "typeVersion": 1,
+      "position": [
+        -288,
+        928
+      ],
+      "id": "aea7b2c2-c0a6-4410-9696-b48065388a41",
+      "name": "4o-mini",
+      "credentials": {
+        "azureOpenAiApi": {
+          "id": "SEU_CREDENTIAL_ID",
+          "name": "Azure Open AI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "\n\n\n\n\n\n\n\n\n\n\n\n### Dá um GET na URL extraída para obter o JSON com o texto",
+        "height": 252,
+        "width": 196
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -720,
+        752
+      ],
+      "typeVersion": 1,
+      "id": "e8f8842a-37e3-4b0a-bf83-9201ba2177b8",
+      "name": "Sticky Note19"
+    },
+    {
+      "parameters": {
+        "content": "## Tratamento de imagens de anexos do e-mail\n",
+        "height": 372,
+        "width": 1648,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1488,
+        208
+      ],
+      "typeVersion": 1,
+      "id": "ba972bab-1420-4590-86d1-bf7a49e07c82",
+      "name": "Sticky Note6"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://ocr-empresax.cognitiveservices.azure.com/vision/v3.2/read/analyze",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Ocp-Apim-Subscription-Key",
+              "value": "{{ $env.N8N_AZURE_VISION_KEY_2 }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/octet-stream"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "=data",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1056,
+        272
+      ],
+      "id": "5c99c3aa-76f9-453b-9a44-9aeddd3acf43",
+      "name": "HTTP Azure Vision CREDENCIAL Empresa X"
+    },
+    {
+      "parameters": {
+        "content": "\n\n\n\n\n\n\n\n\n\n\n\n### Dá um GET na URL extraída para obter o JSON com o texto",
+        "height": 252,
+        "width": 196
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -624,
+        240
+      ],
+      "typeVersion": 1,
+      "id": "ff19c788-fbbb-4e96-81c5-bfe8fa28ca46",
+      "name": "Sticky Note18"
+    },
+    {
+      "parameters": {
+        "operation": "resize",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.editImage",
+      "typeVersion": 1,
+      "position": [
+        -1264,
+        272
+      ],
+      "id": "2e897836-49ed-489a-969a-109cdc5d87f9",
+      "name": "Redimensionar Imagem"
+    },
+    {
+      "parameters": {
+        "content": "\n\n\n\n\n\n\n\n\n\n\n\n### Certos Casos a Imagem vem em um tamanho que não é aceitável pelo OCR, por isso precisamos redimensionar",
+        "height": 316,
+        "width": 196
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1312,
+        256
+      ],
+      "typeVersion": 1,
+      "id": "794a899d-31f6-47a2-8064-78818cb47860",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -1872,
+        656
+      ],
+      "id": "2c17a149-fb69-4852-87a2-b2ba5a584c2c",
+      "name": "Worker OCR"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://ocr-empresax.cognitiveservices.azure.com/vision/v3.2/read/analyze",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Ocp-Apim-Subscription-Key",
+              "value": "{{ $env.N8N_AZURE_VISION_KEY_2 }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/octet-stream"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "=data",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1152,
+        784
+      ],
+      "id": "9078141b-6f18-479b-8242-87c3a5e57999",
+      "name": "HTTP Azure Vision CREDENCIAL EMPRESA X¹"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://ocr-empresax-2.cognitiveservices.azure.com/vision/v3.2/read/analyze",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Ocp-Apim-Subscription-Key",
+              "value": "{{ $env.N8N_AZURE_VISION_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/octet-stream"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "=data",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1872,
+        400
+      ],
+      "id": "51e71189-5cf2-4594-88bd-31e58ff860b6",
+      "name": "HTTP Azure Vision CREDENCIAL STEFANI",
+      "alwaysOutputData": false,
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "amount": 4
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -848,
+        784
+      ],
+      "id": "38b7d77e-2ec2-4983-bbea-f795d2690f80",
+      "name": "4seg",
+      "webhookId": "e6c9ae86-f03c-4cb1-ae01-f03ba2cca97f"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Identificação Pedidos - OCR": {
+      "main": [
+        [
+          {
+            "node": "Replace¹",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrai Texto Necessário": {
+      "main": [
+        [
+          {
+            "node": "Identificação Pedidos - OCR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Retorno OCR": {
+      "main": [
+        [
+          {
+            "node": "Extrai Texto Necessário",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrai URL": {
+      "main": [
+        [
+          {
+            "node": "4seg",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Replace¹": {
+      "main": [
+        [
+          {
+            "node": "Loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split": {
+      "main": [
+        [
+          {
+            "node": "Loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop": {
+      "main": [
+        [
+          {
+            "node": "Formatação do Retorno",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Base64 -> BIN",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4o-mini¹": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Identificação Pedidos - OCR¹",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatação saída OCR": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Identificação Pedidos - OCR¹",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrai Texto Necessário¹": {
+      "main": [
+        [
+          {
+            "node": "Identificação Pedidos - OCR¹",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Retorno OCR¹": {
+      "main": [
+        [
+          {
+            "node": "Extrai Texto Necessário¹",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2seg¹": {
+      "main": [
+        [
+          {
+            "node": "HTTP Retorno OCR¹",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrair URL": {
+      "main": [
+        [
+          {
+            "node": "2seg¹",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recebe imagem": {
+      "main": [
+        [
+          {
+            "node": "Redimensionar Imagem",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Base64 -> BIN": {
+      "main": [
+        [
+          {
+            "node": "HTTP Azure Vision CREDENCIAL EMPRESA X¹",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4o-mini": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Identificação Pedidos - OCR",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatação do Retorno": {
+      "main": [
+        []
+      ]
+    },
+    "Redimensionar Imagem": {
+      "main": [
+        [
+          {
+            "node": "HTTP Azure Vision CREDENCIAL Empresa X",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Worker OCR": {
+      "main": [
+        [
+          {
+            "node": "Split",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Azure Vision CREDENCIAL Empresa X": {
+      "main": [
+        [
+          {
+            "node": "Extrair URL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Azure Vision CREDENCIAL EMPRESA X¹": {
+      "main": [
+        [
+          {
+            "node": "Extrai URL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Azure Vision CREDENCIAL STEFANI": {
+      "main": [
+        [],
+        []
+      ]
+    },
+    "4seg": {
+      "main": [
+        [
+          {
+            "node": "HTTP Retorno OCR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "26b61dce-c6cf-47fc-9cd5-277edddee992",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "08762cd5a76730d69277e9ce6fbbaf9ac04d4d7fe8073d585bf665dcd0956aa4"
+  },
+  "nodeGroups": [],
+  "id": "MrmVZDJP3zi7VDaf",
+  "tags": []
+}
